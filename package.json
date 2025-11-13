@@ -1,0 +1,40 @@
+{
+  "name": "verifeyo-performance-testing",
+  "version": "1.0.0",
+  "description": "Performance testing framework for Verifeyo using k6, Lighthouse, and Postman",
+  "scripts": {
+    "k6:smoke": "k6 run k6/scenarios/smoke.js",
+    "k6:load": "k6 run k6/scenarios/load.js",
+    "k6:stress": "k6 run k6/scenarios/stress.js",
+    "k6:spike": "k6 run k6/scenarios/spike.js",
+    "k6:soak": "k6 run k6/scenarios/soak.js",
+    "k6:breakpoint": "k6 run k6/scenarios/breakpoint.js",
+    "lighthouse:desktop": "lighthouse https://your-app.com --preset=desktop --output=html --output-path=lighthouse/results/desktop.html",
+    "lighthouse:mobile": "lighthouse https://your-app.com --preset=mobile --output=html --output-path=lighthouse/results/mobile.html",
+    "newman:api": "newman run postman/collections/api-tests.json -e postman/environments/staging.json",
+    "allure:generate": "allure generate k6/reports/allure-results -o k6/reports/allure-report --clean",
+    "allure:open": "allure open k6/reports/allure-report",
+    "allure:serve": "allure serve k6/reports/allure-results",
+    "report:html": "k6-reporter k6/reports/json/summary_*.json --output k6/reports/html/report.html",
+    "report:clean": "node -e \"require('fs').rmSync('k6/reports', {recursive: true, force: true})\" && node -e \"require('fs').rmSync('k6/outputs', {recursive: true, force: true})\""
+  },
+  "keywords": [
+    "performance",
+    "testing",
+    "k6",
+    "lighthouse",
+    "postman"
+  ],
+  "author": "Performance Testing Team",
+  "license": "ISC",
+  "devDependencies": {
+    "lighthouse": "^11.0.0",
+    "newman": "^6.0.0",
+    "newman-reporter-htmlextra": "^1.23.0",
+    "k6-to-html": "^1.0.0",
+    "k6-reporter": "^2.4.0",
+    "postman-to-k6": "^1.5.0",
+    "allure-commandline": "^2.25.0"
+  }
+}
+

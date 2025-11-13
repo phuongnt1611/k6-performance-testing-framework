@@ -1,0 +1,9 @@
+{
+  "videoUrl": "https://example.com/videos/sample-video.mp4",
+  "certificateHash": "0xabc123def456...",
+  "blockchain": "polygon",
+  "options": {
+    "includeMetadata": true
+  }
+}
+

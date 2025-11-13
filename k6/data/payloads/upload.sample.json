@@ -1,0 +1,14 @@
+{
+  "videoUrl": "https://example.com/videos/sample-video.mp4",
+  "metadata": {
+    "title": "Performance Test Video",
+    "description": "Sample video for k6 performance testing",
+    "tags": ["test", "performance", "k6"],
+    "creator": "Performance Test User"
+  },
+  "options": {
+    "generateCertificate": true,
+    "storeOnChain": true
+  }
+}
+

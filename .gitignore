@@ -8,7 +8,15 @@
 k6/results/
 lighthouse/results/
 results/
+
+# Result files (but allow config/package files)
 *.json
+!package.json
+!k6/config/*.json
+!k6/data/payloads/*.json
+!lighthouse/configs/*.json
+!k6/allure.config.js
+
 *.html
 *.xml
 *.csv
