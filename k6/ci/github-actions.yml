@@ -1,0 +1,159 @@
+# GitHub Actions Workflow for k6 Performance Testing
+# Copy to: .github/workflows/k6-performance.yml
+
+name: k6 Performance Tests
+
+on:
+  # Manual trigger
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Scenario to run'
+        required: true
+        default: 'smoke'
+        type: choice
+        options:
+          - smoke
+          - load
+          - stress
+          - spike
+          - soak
+          - breakpoint
+      environment:
+        description: 'Environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+  
+  # Schedule: chạy smoke test hàng ngày lúc 2 AM
+  schedule:
+    - cron: '0 2 * * *'
+  
+  # Trigger khi push vào main (optional)
+  # push:
+  #   branches: [ main ]
+
+env:
+  K6_VERSION: 'latest'
+
+jobs:
+  performance-test:
+    name: Run k6 ${{ github.event.inputs.scenario || 'smoke' }} test
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: ${{ env.K6_VERSION }}
+      
+      - name: Verify k6 installation
+        run: k6 version
+      
+      - name: Run k6 test
+        working-directory: ./k6
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          TOKEN: ${{ secrets.API_TOKEN }}
+          ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+        run: |
+          SCENARIO="${{ github.event.inputs.scenario || 'smoke' }}"
+          echo "Running $SCENARIO test..."
+          k6 run \
+            --out json=results/${SCENARIO}_$(date +%Y%m%d_%H%M%S).json \
+            scenarios/${SCENARIO}.js
+      
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results-${{ github.event.inputs.scenario || 'smoke' }}
+          path: k6/results/*.json
+          retention-days: 30
+      
+      - name: Comment PR (if applicable)
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const scenario = '${{ github.event.inputs.scenario || 'smoke' }}';
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `✅ k6 ${scenario} test completed. Check artifacts for details.`
+            });
+      
+      - name: Fail if thresholds not met
+        if: failure()
+        run: |
+          echo "::error::Performance test failed - thresholds not met"
+          exit 1
+
+  # Job riêng cho soak test (chạy lâu)
+  soak-test:
+    name: Run k6 soak test (1h+)
+    runs-on: ubuntu-latest
+    if: github.event.inputs.scenario == 'soak'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+      
+      - name: Run soak test
+        working-directory: ./k6
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          TOKEN: ${{ secrets.API_TOKEN }}
+          ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+        run: |
+          echo "Running soak test (this will take > 1 hour)..."
+          k6 run \
+            --out json=results/soak_$(date +%Y%m%d_%H%M%S).json \
+            scenarios/soak.js
+      
+      - name: Upload soak test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-soak-results
+          path: k6/results/*.json
+          retention-days: 90
+
+  # Job để so sánh với baseline (optional)
+  compare-baseline:
+    name: Compare with baseline
+    runs-on: ubuntu-latest
+    needs: performance-test
+    if: always()
+    
+    steps:
+      - name: Download current results
+        uses: actions/download-artifact@v4
+        with:
+          name: k6-results-${{ github.event.inputs.scenario || 'smoke' }}
+          path: current-results
+      
+      - name: Download baseline (from previous run)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: k6-baseline
+          path: baseline-results
+      
+      - name: Compare results
+        run: |
+          echo "TODO: Implement comparison logic"
+          echo "Compare p95, p99, error rate between current and baseline"
+          # Có thể dùng jq để parse JSON và so sánh
+

@@ -1,0 +1,44 @@
+# Environment files
+.env
+*.env
+!.env.example
+!env.example
+
+# Test results
+k6/results/
+lighthouse/results/
+results/
+*.json
+*.html
+*.xml
+*.csv
+
+# Logs
+*.log
+logs/
+
+# Node modules
+node_modules/
+package-lock.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+temp/
+tmp/
+*.tmp
+
+# Reports
+reports/
+*.pdf
+

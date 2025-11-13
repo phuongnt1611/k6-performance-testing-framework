@@ -1,0 +1,183 @@
+# Azure Pipelines for k6 Performance Testing
+# Copy to: azure-pipelines.yml hoặc tích hợp vào pipeline hiện tại
+
+trigger: none  # Manual trigger only
+
+pr: none  # Không tự động chạy trên PR
+
+parameters:
+  - name: scenario
+    displayName: 'Scenario to run'
+    type: string
+    default: 'smoke'
+    values:
+      - smoke
+      - load
+      - stress
+      - spike
+      - soak
+      - breakpoint
+  
+  - name: environment
+    displayName: 'Environment'
+    type: string
+    default: 'staging'
+    values:
+      - staging
+      - production
+
+schedules:
+  # Chạy smoke test hàng ngày lúc 2 AM (UTC)
+  - cron: "0 2 * * *"
+    displayName: Daily smoke test
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - name: k6Version
+    value: 'latest'
+  - group: performance-testing-secrets  # Variable group chứa API_URL, TOKEN
+
+stages:
+  - stage: PerformanceTest
+    displayName: 'k6 Performance Test'
+    jobs:
+      - job: RunK6Test
+        displayName: 'Run k6 ${{ parameters.scenario }} test'
+        timeoutInMinutes: 90  # Timeout cho soak test
+        
+        steps:
+          - checkout: self
+          
+          - task: Bash@3
+            displayName: 'Install k6'
+            inputs:
+              targetType: 'inline'
+              script: |
+                sudo gpg -k
+                sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+                echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+                sudo apt-get update
+                sudo apt-get install k6
+                k6 version
+          
+          - task: Bash@3
+            displayName: 'Run k6 test'
+            inputs:
+              targetType: 'inline'
+              workingDirectory: '$(Build.SourcesDirectory)/k6'
+              script: |
+                SCENARIO="${{ parameters.scenario }}"
+                TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+                
+                echo "Running $SCENARIO test..."
+                echo "Environment: ${{ parameters.environment }}"
+                
+                mkdir -p results
+                
+                k6 run \
+                  --out json=results/${SCENARIO}_${TIMESTAMP}.json \
+                  scenarios/${SCENARIO}.js
+            env:
+              API_URL: $(API_URL)
+              TOKEN: $(API_TOKEN)
+              ENVIRONMENT: ${{ parameters.environment }}
+          
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish test results'
+            condition: always()
+            inputs:
+              PathtoPublish: '$(Build.SourcesDirectory)/k6/results'
+              ArtifactName: 'k6-results-${{ parameters.scenario }}'
+              publishLocation: 'Container'
+          
+          - task: Bash@3
+            displayName: 'Parse and publish metrics'
+            condition: always()
+            inputs:
+              targetType: 'inline'
+              script: |
+                echo "TODO: Parse JSON results and publish to Azure Monitor / App Insights"
+                # Có thể dùng jq để extract metrics và gửi lên Azure Monitor
+          
+          - task: Bash@3
+            displayName: 'Check test result'
+            inputs:
+              targetType: 'inline'
+              script: |
+                if [ $? -ne 0 ]; then
+                  echo "##vso[task.logissue type=error]Performance test failed - thresholds not met"
+                  exit 1
+                else
+                  echo "Performance test passed"
+                fi
+
+  - stage: ReportResults
+    displayName: 'Report Results'
+    dependsOn: PerformanceTest
+    condition: always()
+    jobs:
+      - job: SendNotification
+        displayName: 'Send notification'
+        steps:
+          - task: Bash@3
+            displayName: 'Send Teams notification'
+            inputs:
+              targetType: 'inline'
+              script: |
+                # TODO: Gửi notification đến Teams webhook
+                echo "Test completed: ${{ parameters.scenario }}"
+                echo "Environment: ${{ parameters.environment }}"
+                echo "Results: $(Build.BuildUri)"
+
+  # Stage riêng cho breakpoint test
+  - stage: BreakpointTest
+    displayName: 'Breakpoint Test (Extended)'
+    condition: eq('${{ parameters.scenario }}', 'breakpoint')
+    jobs:
+      - job: RunBreakpointTest
+        displayName: 'Run breakpoint test'
+        timeoutInMinutes: 120  # 2 giờ
+        steps:
+          - checkout: self
+          
+          - task: Bash@3
+            displayName: 'Install k6'
+            inputs:
+              targetType: 'inline'
+              script: |
+                sudo gpg -k
+                sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+                echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+                sudo apt-get update
+                sudo apt-get install k6
+          
+          - task: Bash@3
+            displayName: 'Run breakpoint test'
+            inputs:
+              targetType: 'inline'
+              workingDirectory: '$(Build.SourcesDirectory)/k6'
+              script: |
+                echo "Running breakpoint test (this may take a long time)..."
+                mkdir -p results
+                k6 run \
+                  --out json=results/breakpoint_$(date +%Y%m%d_%H%M%S).json \
+                  scenarios/breakpoint.js
+            env:
+              API_URL: $(API_URL)
+              TOKEN: $(API_TOKEN)
+              ENVIRONMENT: ${{ parameters.environment }}
+          
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish breakpoint results'
+            condition: always()
+            inputs:
+              PathtoPublish: '$(Build.SourcesDirectory)/k6/results'
+              ArtifactName: 'k6-breakpoint-results'
+              publishLocation: 'Container'
+

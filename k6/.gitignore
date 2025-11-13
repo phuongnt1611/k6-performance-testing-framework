@@ -1,0 +1,36 @@
+# Environment variables
+.env
+
+# Test results (legacy)
+results/
+
+# Reports and outputs (keep structure, ignore content)
+reports/**/*
+!reports/README.md
+!reports/**/.gitkeep
+!reports/**/README.md
+
+outputs/**/*
+!outputs/README.md
+!outputs/**/.gitkeep
+!outputs/**/README.md
+
+# Generated files
+*.json
+*.html
+*.xml
+*.csv
+*.log
+
+# Allure
+allure-report/
+.allure/
+
+# Node modules (if using k6-to-html, allure)
+node_modules/
+package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
